@@ -7,6 +7,8 @@ Flood segmentation from Sentinel-1 before/after radar images over the Calais pol
 
 **[Open the 3D viewer →](https://pleym.github.io/sar-flood-hpc-pipeline/)**
 
+[![3D viewer of the Calais polders](docs/viewer.jpg)](https://pleym.github.io/sar-flood-hpc-pipeline/)
+
 ## Results
 
 7 November 2023, scored against the Copernicus EMS delineation (EMSR706), 4-fold spatial cross-validation with 500 m buffers:
