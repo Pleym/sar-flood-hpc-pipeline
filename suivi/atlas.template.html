@@ -1,0 +1,63 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calaisis · Atlas de crue</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0c191d;color:#eeeae0;font:16px 'Inter',system-ui,sans-serif}main{max-width:1400px;margin:auto;padding:clamp(16px,4vw,54px)}header,section,.controls,.links{display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(42px,6vw,84px);margin:0;letter-spacing:-.055em}p,small{color:#b9c8c7}a{color:#8ee3d3}header{border-bottom:1px solid #506165;padding-bottom:16px}.stage{position:relative;background:radial-gradient(ellipse at 50% 65%,#23383d,#101e22 75%);margin:18px 0;border:1px solid #35494d;border-radius:8px}canvas{width:100%;height:clamp(320px,52vh,620px);display:block;touch-action:none;cursor:grab}.stamp{position:absolute;left:18px;top:12px;pointer-events:none}.stamp strong{font-size:24px}.stamp small{display:block}label{display:flex;align-items:center;gap:6px}button,select{background:#1d363a;border:1px solid #607477;color:#eef4f2;border-radius:5px;padding:7px 11px;font:inherit}input{accent-color:#5ed8c0}.timeline{flex:1;min-width:100px}.controls{justify-content:flex-start;margin:12px 0}.legend{color:#5de7da}footer{border-top:1px solid #506165;margin-top:18px;font-size:14px;line-height:1.5}.links{justify-content:flex-start}
+</style><main><header><div><small>Pas-de-Calais · Sentinel-1 VV/VH</small><h1>Atlas de crue</h1></div><nav class="links"><a href="../../hydraulique/resultats/simulation.html">Simulation hydraulique ↗</a><a href="expertise/controle.html">Contrôle géospatial ↗</a><a href="monitoring.html">Suivi technique Dask ↗</a></nav></header>
+<div class="stage"><canvas aria-label="Relief interactif du Calaisis et détection de crue"></canvas><div class="stamp"><strong id="date"></strong><small id="aire"></small></div></div>
+<section><button id="play">Lecture</button><input class="timeline" id="slider" type="range" min="0" value="1" aria-label="Passage Sentinel-1"><span id="pass"></span></section>
+<div class="controls"><label>Détecteur <select id="modele"><option value="temporel">U-Net temporel</option><option value="arbres">Arbres + radar</option></select></label><label>Surface <select id="base"><option>Relief ombré</option><option>Radar VV</option></select></label><label class="legend"><input id="eau" type="checkbox" checked>Crue détectée</label><label><input id="ems" type="checkbox">Référence EMS · 7 nov.</label><label>Relief <select id="vertical"><option value="1">×1</option><option value="6" selected>×6</option><option value="12">×12</option></select></label><button id="reset">Vue initiale</button></div>
+<div class="controls"><label><input id="erreurs" type="checkbox">Erreurs de validation · 7 novembre</label><small id="legendeValidation" hidden>Vert : accord avec EMS · Orange : détection hors contours · Violet : inondation manquée</small></div><p id="bilan"></p><p id="alerte"></p><h2 style="font:28px Georgia,serif">Surface détectée par passage</h2><svg id="courbe" viewBox="0 0 800 90" role="img" aria-label="Surfaces détectées aux huit passages, en hectares" style="width:100%;height:90px"></svg><p id="performance"></p><p>Le réseau lit quatre couches par pixel : VV et VH au passage sélectionné, puis leur variation depuis la médiane de quatre acquisitions de référence. La carte de validation assemble les prédictions sur les secteurs exclus de l’entraînement. La chronique utilise le modèle réajusté sur tout le secteur du 7 novembre.</p><details style="margin:18px 0"><summary style="cursor:pointer">Le réseau fonctionne-t-il ailleurs ?</summary><p>Avec les poids figés, sur un rectangle décalé de 18 km vers l’est le 7 novembre, le réseau retrouve 210 des 37 823 pixels inondés selon EMS. Son IoU tombe à 0,55 %. Avec les mêmes pixels de référence, les arbres conservent 26,7 % d’IoU. La carte temporelle sert à étudier le secteur de calibration. Les autres dates restent à valider.</p><a href="temporel/externe.json">Effectifs du réseau</a> · <a href="temporel/diagnostic_externe.json">Contrôle radar et résultats des arbres</a></details><footer><p>Glisser pour pivoter et incliner · Molette pour zoomer. Le cyan indique la fraction de la cellule couverte par la détection. L’ocre indique la référence EMS. La hauteur représente la surface du terrain et des objets présents dans le modèle Copernicus GLO-30. Les hectares proviennent des cartes de 10 m. La vue 3D les agrège à 100 m.</p>
+<p>Rejeu rétrospectif · Référence radar du 8 septembre au 14 octobre 2023. Modèle adapté aux annotations EMS du 7 novembre. Une acquisition tous les 12 jours. L’évolution entre deux passages et la profondeur de l’eau sont inconnues.</p><div class="links"><a id="csv" href="temporel/export/chronique.csv">Chronique CSV</a><a id="scores" href="temporel/validation.json">Validation géographique</a><a href="https://registry.opendata.aws/copernicus-dem/">Source du relief</a></div></footer></main>
+<script id="data" type="application/json">__ATLAS__</script><script>
+const A=JSON.parse(document.querySelector('#data').textContent),q=s=>document.querySelector(s),c=q('canvas'),ctx=c.getContext('2d');
+const decode=s=>Uint8Array.from(atob(s),v=>v.charCodeAt(0));
+for(const d of A.dates)for(const k of ['radar','eau','valide'])d[k]=decode(d[k]);A.ems=decode(A.ems);
+for(const d of Object.values(A.ia.dates)) d.eau=decode(d.eau);
+for(const [k, couches] of Object.entries(A.ia.erreurs)) A.ia.erreurs[k]=couches.map(decode);
+const series={arbres:A.dates,temporel:A.dates.map(d=>({...d,...A.ia.dates[d.date]}))};
+let angle=-.23,tilt=.64,zoom=1,timer,drag,raf;
+q('#slider').max=A.dates.length-1;
+function draw(){
+ const modele=q('#modele').value,serie=series[modele],d=serie[+q('#slider').value],rect=c.getBoundingClientRect(),W=rect.width,H=rect.height;
+ const ratio=Math.min(devicePixelRatio||1,1.6);c.width=W*ratio;c.height=H*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H);
+ const scale=Math.min(W/(A.w*1.4),H/(A.h*1.03))*zoom,ca=Math.cos(angle),sa=Math.sin(angle),v=+q('#vertical').value;
+ const project=(x,y,z)=>[W*.5+scale*(x*ca-y*sa),H*.55+scale*((x*sa+y*ca)*Math.sin(tilt)-z/100*v*Math.cos(tilt))];
+ const radarMode=q('#base').selectedIndex,waterOn=q('#eau').checked,emsOn=q('#ems').checked;
+ const coords=A.relief.map((row,y)=>row.map((z,x)=>project(x-A.w/2,y-A.h/2,z)));
+ const emson=d.date==='2023-11-07';const diagnostic=emson && q('#erreurs').checked;
+ q('#ems').disabled=!emson || diagnostic;
+ q('#eau').disabled=diagnostic;q('#erreurs').disabled=!emson;q('#legendeValidation').hidden=!diagnostic;
+ const defauts=A.ia.erreurs[modele];
+ for(let y=0;y<A.h-1;y++)for(let step=0;step<A.w-1;step++){
+ const x=sa>=0?step:A.w-2-step,i=y*A.w+x,z=A.relief[y][x],r=A.relief[y][x+1],s=A.relief[y+1][x];
+ let lum=Math.max(-30,Math.min(35,(z-r)*2.6+(z-s)*1.8)),color=radarMode?[30+d.radar[i]*.65,39+d.radar[i]*.64,40+d.radar[i]*.6]:[92+lum+z*.18,111+lum+z*.15,99+lum+z*.14];
+ function mix(to,p){color=color.map((v,k)=>v*(1-p)+to[k]*p)}
+ if(diagnostic){const tons=[[24,210,154],[255,146,64],[196,132,255]]; for(let k=0;k<3;k++)mix(tons[k],Math.sqrt(defauts[k][i]/255));}
+ else if(waterOn)mix([33,238,220],Math.sqrt(d.eau[i]/255));
+ if(emson && emsOn && !diagnostic)mix([255,182,60],Math.sqrt(A.ems[i]/255)*.86);
+ if(d.valide[i]<50)mix([80,80,80],.6);
+ ctx.fillStyle='rgb('+color.map(Math.round).join(',')+')';ctx.beginPath();
+ const a=coords[y][x],b=coords[y][x+1],cc=coords[y+1][x+1],e=coords[y+1][x];
+ ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...cc);ctx.lineTo(...e);ctx.closePath();ctx.fill();
+ }
+ q('#date').textContent=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d.date));
+ q('#aire').textContent=diagnostic?'Validation hors secteur · '+d.utc+' UTC':d.hectares.toLocaleString('fr-FR')+' ha détectés · '+d.utc+' UTC';
+ q('#alerte').textContent=d.date==="2024-01-18"?"18 janvier · Détections divergentes. Sentinel-2 classe en eau 1,25 % de la surface détectée uniquement par les arbres. Voir le contrôle géospatial.":"";
+ q('#courbe').innerHTML=serie.map((v,i)=>{const bar=55*v.hectares/Math.max(...serie.map(t=>t.hectares)),x=10+i*99;return '<g><title>'+v.date+' · '+v.hectares+' ha</title><rect x="'+x+'" y="'+(63-bar)+'" width="62" height="'+Math.max(1,bar)+'" fill="'+(v===d?'#54e2cd':'#749490')+'"/><text x="'+x+'" y="83" fill="#c7d6d4" font-size="13">'+v.date.slice(5)+'</text></g>'}).join('');
+ q('#pass').textContent=(+q('#slider').value+1)+' / '+A.dates.length;
+ const score=A.ia.scores[modele];
+ const pct=x=>(100*x).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
+ q('#performance').textContent='Validation du 7 novembre · IoU '+pct(score.IoU)+' · Précision '+pct(score.precision)+' · Rappel '+pct(score.rappel);
+ q('#csv').href=modele==='temporel'?'temporel/export/chronique.csv':'atlas_local/chronique.csv';
+ q('#scores').href=modele==='temporel'?'temporel/validation.json':'adaptation.json';
+ q('#bilan').hidden=diagnostic;
+ q('#bilan').textContent=d.apparition===undefined?'Premier passage après la période de référence.':('Depuis le passage précédent · Apparition '+d.apparition+' ha · Persistance '+d.persistance+' ha · Retrait '+d.retrait+' ha').replaceAll('.',',');
+}
+function update(){cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}
+for(const el of document.querySelectorAll('select,input'))el.oninput=update;
+c.onpointerdown=e=>{drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(drag){angle=Math.max(-.95,Math.min(.95,angle+(e.clientX-drag[0])*.006));tilt=Math.max(.24,Math.min(1.52,tilt+(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY];update()}};
+c.onpointerup=c.onpointercancel=()=>drag=null;
+c.onwheel=e=>{e.preventDefault();zoom=Math.max(.65,Math.min(3,zoom*Math.exp(-e.deltaY*.001)));update()};
+q('#reset').onclick=()=>{angle=-.23;tilt=.64;zoom=1;update()};
+q('#play').onclick=()=>{if(timer){clearInterval(timer);timer=null;q('#play').textContent='Lecture'}else{timer=setInterval(()=>{q('#slider').value=(+q('#slider').value+1)%A.dates.length;update()},1400);q('#play').textContent='Pause'}};
+window.onresize=update;update();
+</script></html>

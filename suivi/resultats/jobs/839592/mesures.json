@@ -1,0 +1,14 @@
+{
+  "job": "839592",
+  "preparation_s": 0.7893867411185056,
+  "controle_s": 0.3820187831297517,
+  "tuiles": 192,
+  "tuiles_s": 502.5930882953148,
+  "pixels": 32481624,
+  "noeuds": [
+    "romeo-c023",
+    "romeo-c024",
+    "romeo-c025",
+    "romeo-c026"
+  ]
+}

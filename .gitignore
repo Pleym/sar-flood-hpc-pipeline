@@ -1,0 +1,26 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.rtc.*
+
+# OS, editors, tooling
+.DS_Store
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.claude/
+
+# Raw data and exploratory work (kept locally, never published)
+data/
+sandbox/
+*.jp2
+*.SAFE/
+*.zip
+
+# Slurm and build outputs
+slurm-*.out
+suivi/jobs/
+hydraulique/simuler

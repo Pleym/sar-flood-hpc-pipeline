@@ -1,0 +1,27 @@
+{
+  "date": "2024-01-18",
+  "radar": "S1A_IW_GRDH_1SDV_20240118T055912_20240118T055937_052157_064DF1_2CD9_COG",
+  "utc_debut_s1": "2024-01-18T05:59:12+00:00",
+  "optique": "S2B_MSIL2A_20240118T110309_R094_T31UDS_20240118T142953",
+  "utc_s2": "2024-01-18T11:03:09.024000+00:00",
+  "ecart_minutes": 303.95,
+  "resolution_scl_m": [
+    20.0,
+    20.0
+  ],
+  "stac": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-2-l2a/items/S2B_MSIL2A_20240118T110309_R094_T31UDS_20240118T142953",
+  "communes": "https://geo.api.gouv.fr/communes?codeDepartement=62&fields=nom%2Ccode&format=geojson&geometry=contour",
+  "date_extraction": "2026-11-25",
+  "crs": "EPSG:32631",
+  "pixel_ha": 0.01,
+  "transform": [
+    10.0,
+    0.0,
+    415500.0,
+    0.0,
+    -10.0,
+    5648290.0
+  ],
+  "largeur": 1711,
+  "hauteur": 1582
+}

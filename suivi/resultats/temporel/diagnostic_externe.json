@@ -1,0 +1,20 @@
+{
+  "signal_local": {
+    "mediane_VV_dB_EMS": -14.907124519348145,
+    "mediane_delta_VV_dB_EMS": -3.4972705841064453,
+    "mediane_delta_VV_dB_hors_EMS": 0.6786823272705078
+  },
+  "signal_externe": {
+    "mediane_VV_dB_EMS": -14.030953407287598,
+    "mediane_delta_VV_dB_EMS": -4.659493446350098,
+    "mediane_delta_VV_dB_hors_EMS": 1.248274803161621
+  },
+  "arbres_externes": {
+    "VP": 11997,
+    "FP": 7084,
+    "FN": 25826,
+    "IoU": 0.2671521143696974,
+    "precision": 0.6287406320423458,
+    "rappel": 0.3171879544192687
+  }
+}

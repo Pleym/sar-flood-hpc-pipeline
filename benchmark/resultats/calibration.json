@@ -1,0 +1,80 @@
+{
+ "protocol": "nested 4-fold spatial CV; threshold chosen on the 3 training strips by inner CV",
+ "folds": [
+  {
+   "strip": 1,
+   "threshold": 0.78,
+   "inner_csi": 0.31632774408371983
+  },
+  {
+   "strip": 2,
+   "threshold": 0.8,
+   "inner_csi": 0.40792740872444133
+  },
+  {
+   "strip": 3,
+   "threshold": 0.75,
+   "inner_csi": 0.3451830621301775
+  },
+  {
+   "strip": 4,
+   "threshold": 0.7,
+   "inner_csi": 0.34898842476094616
+  }
+ ],
+ "final_threshold": 0.765,
+ "ems_pixels": 35054,
+ "cv_default_0.5": {
+  "tp": 25860,
+  "fp": 48309,
+  "fn": 9194,
+  "csi": 0.3102095653947195,
+  "precision": 0.34866318812441854,
+  "recall": 0.7377189479089404,
+  "f1": 0.47352663816229185
+ },
+ "cv_calibrated": {
+  "tp": 19909,
+  "fp": 19110,
+  "fn": 15145,
+  "csi": 0.367568864928735,
+  "precision": 0.5102386017068608,
+  "recall": 0.567952302162378,
+  "f1": 0.5375507944865201
+ },
+ "areas": {
+  "2023-10-26": {
+   "default_ha": 22.95,
+   "calibrated_ha": 0.96
+  },
+  "2023-11-07": {
+   "default_ha": 729.4300000000001,
+   "calibrated_ha": 394.68
+  },
+  "2023-11-19": {
+   "default_ha": 607.02,
+   "calibrated_ha": 279.68
+  },
+  "2023-12-01": {
+   "default_ha": 234.43,
+   "calibrated_ha": 29.0
+  },
+  "2023-12-13": {
+   "default_ha": 82.79,
+   "calibrated_ha": 9.94
+  },
+  "2023-12-25": {
+   "default_ha": 25.42,
+   "calibrated_ha": 2.64
+  },
+  "2024-01-06": {
+   "default_ha": 591.36,
+   "calibrated_ha": 217.16
+  },
+  "2024-01-18": {
+   "default_ha": 2937.63,
+   "calibrated_ha": 879.27
+  }
+ },
+ "slurm_job": "841304"
+}

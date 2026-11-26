@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calais floods · Sentinel-1 on ROMEO</title>
+<meta name="description" content="3D viewer of flood segmentation from Sentinel-1 before/after radar images over Calais, computed on the ROMEO supercomputer.">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #000; --glass: rgba(10,10,10,.72); --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.14);
+  --ink: #f2f1ee; --ink-2: #b9b8b2; --muted: #7b7a75; --faint: #45443f;
+  --ai: #d95926; --gfm: #3987e5; --ems: #9085e9; --flag: #fab219;
+  --font: "Avenir Next", Avenir, Futura, "Century Gothic", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink-2); font: 400 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+a { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--faint); }
+a:hover { color: var(--ink); border-color: var(--ink-2); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 1px solid var(--ink-2); outline-offset: 3px; border-radius: 4px; }
+
+/* viewer */
+.viewer { position: relative; height: 100svh; min-height: 600px; overflow: hidden; }
+#terrain { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+#terrain:active { cursor: grabbing; }
+.viewer::before { content: ""; position: absolute; z-index: 2; inset: 0; pointer-events: none; background: radial-gradient(ellipse 560px 260px at 0 0, rgba(0,0,0,.9), transparent); }
+.title { position: absolute; z-index: 3; left: 34px; top: 30px; pointer-events: none; }
+.title small { display: block; font-size: 12px; letter-spacing: .04em; color: var(--muted); }
+.title h1 { font: 200 clamp(2.4rem, 4.6vw, 4rem)/1 var(--font); letter-spacing: -0.01em; color: var(--ink); margin: 8px 0 0; }
+
+/* panel */
+.panel { position: absolute; z-index: 4; top: 20px; right: 20px; width: 284px; max-height: calc(100% - 40px); overflow-y: auto; scrollbar-width: none;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(14px) saturate(1.2); padding: 18px 20px 20px; }
+.panel::-webkit-scrollbar { display: none; }
+.group + .group { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.label { font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; }
+.label b { font-weight: 500; color: var(--ink-2); letter-spacing: 0; }
+
+.tog { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 5px 0; cursor: pointer; color: var(--muted); text-align: left; transition: color .15s; }
+.tog i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--c, var(--ink-2)); flex: none; transition: background .15s; }
+.tog[aria-pressed="true"] { color: var(--ink); }
+.tog[aria-pressed="true"] i { background: var(--c, var(--ink-2)); }
+.tog i.ring { border-radius: 2px; }
+.tog:hover { color: var(--ink); }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.tabs button { background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--muted); position: relative; transition: color .15s; }
+.tabs button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform .2s; }
+.tabs button[aria-pressed="true"] { color: var(--ink); }
+.tabs button[aria-pressed="true"]::after { transform: scaleX(1); }
+.tabs button:hover { color: var(--ink); }
+.tabs.dates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; }
+.tabs.dates button { text-align: left; }
+.tabs.dates button.warn::before { content: ""; position: absolute; right: 2px; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--flag); }
+
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; margin: 2px 0; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: var(--line-2); }
+input[type="range"]::-moz-range-track { height: 1px; background: var(--line-2); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); margin-top: -5px; border: 0; }
+input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: var(--ink); border: 0; }
+.ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+
+.player { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.round { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-2); background: none; display: grid; place-items: center; cursor: pointer; color: var(--ink); flex: none; transition: border-color .15s, background .15s; }
+.round:hover { border-color: var(--ink-2); }
+.round svg { width: 11px; height: 11px; fill: currentColor; }
+.round.txt { width: auto; padding: 0 10px; border-radius: 15px; font-size: 11.5px; }
+.track { flex: 1; height: 1px; background: var(--line-2); position: relative; }
+.track i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); }
+.when { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+
+.stat { display: flex; justify-content: space-between; padding: 3px 0; }
+.stat span { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.stat span i { width: 7px; height: 7px; border-radius: 50%; }
+.stat b { font-weight: 500; color: var(--ink); }
+
+/* dock */
+.dock { position: absolute; z-index: 3; left: 34px; bottom: 28px; right: 340px; display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; }
+.zoom { display: flex; flex-direction: column; gap: 6px; }
+.zoom .round { background: var(--glass); backdrop-filter: blur(10px); font-size: 15px; font-weight: 300; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-2); }
+.legend span { display: flex; align-items: center; gap: 7px; }
+.legend i { width: 9px; height: 9px; border-radius: 50%; }
+.legend i.ring { border-radius: 2px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--ems); }
+.cbar { width: 200px; font-size: 11px; color: var(--muted); }
+.cbar .bar { height: 3px; border-radius: 2px; margin: 6px 0 4px; }
+/* guided tour */
+.tour { position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.tour.on { opacity: 1; pointer-events: auto; }
+.tour-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 0 0 9999px rgba(0,0,0,.74); transition: all .35s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
+.tour-hole.none { width: 0 !important; height: 0 !important; box-shadow: 0 0 0 9999px rgba(0,0,0,.74); }
+.tour-card { position: fixed; width: 300px; background: rgba(12,12,12,.94); border: 1px solid var(--line-2); border-radius: 14px; backdrop-filter: blur(14px); padding: 18px 20px 16px; transition: top .35s cubic-bezier(.2,.7,.2,1), left .35s cubic-bezier(.2,.7,.2,1); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.tour-card .n { font-size: 11px; letter-spacing: .06em; color: var(--muted); }
+.tour-card h3 { font: 300 1.35rem/1.2 var(--font); color: var(--ink); margin: 6px 0 8px; }
+.tour-card p { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.tour-card p + p { margin-top: 8px; }
+.tour-card .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--flag); vertical-align: 1px; margin: 0 2px; }
+.tour-card .sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: 0; margin: 0 2px; }
+.tour-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.tour-nav .skip { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px 0; font-size: 12px; }
+.tour-nav .skip:hover { color: var(--ink); }
+.tour-nav .go { display: flex; gap: 8px; }
+.tour-nav .round { width: auto; padding: 0 14px; border-radius: 15px; font-size: 12px; }
+.tour-nav .round.primary { background: var(--ink); color: #000; border-color: var(--ink); }
+.pips { display: flex; gap: 4px; margin-top: 14px; }
+.pips i { flex: 1; height: 2px; background: var(--line-2); border-radius: 1px; transition: background .3s; }
+.pips i.on { background: var(--ink); }
+
+/* map labels */
+.labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.lab { position: absolute; left: 0; top: 0; will-change: transform; white-space: nowrap; }
+.lab.town { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink); text-shadow: 0 0 4px #000, 0 0 2px #000; transform-origin: 0 0; }
+.lab.town i { width: 4px; height: 4px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px rgba(0,0,0,.6); margin-left: -2px; }
+.lab.town.big { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+.lab.card { font-size: 13px; font-weight: 500; letter-spacing: .04em; color: var(--ink-2); text-shadow: 0 0 4px #000, 0 0 2px #000; transform-origin: 0 0; }
+.lab.card span { position: absolute; left: 0; top: 0; display: block; line-height: 1; }
+.lab.card.n { color: var(--ink); font-weight: 600; }
+
+/* study */
+.study { max-width: 1080px; margin: 0 auto; padding: 110px 34px 0; }
+.study h2 { font: 200 2.2rem/1.1 var(--font); color: var(--ink); margin: 0 0 14px; letter-spacing: -0.01em; }
+.study h3 { font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+.study p { font-size: 15px; line-height: 1.65; color: var(--ink-2); margin: 0 0 12px; max-width: 62ch; }
+.study p b { color: var(--ink); font-weight: 500; }
+.study .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: start; margin-bottom: 84px; }
+.study figure { margin: 0; }
+.study figure img { width: 100%; display: block; border-radius: 10px; }
+.study figcaption { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+.study svg { width: 100%; height: auto; display: block; }
+.study svg text { font-family: var(--font); }
+.ds { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+.ds div small { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; counter-reset: step; }
+.steps li { counter-increment: step; border-top: 1px solid var(--line-2); padding-top: 12px; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.steps li::before { content: counter(step, decimal-leading-zero); display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.steps li b { display: block; color: var(--ink); font-weight: 500; margin-bottom: 4px; }
+
+/* tools */
+.tools { max-width: 1080px; margin: 0 auto; padding: 100px 34px 30px; }
+.tools h2 { font: 200 2.2rem/1.1 var(--font); color: var(--ink); margin: 0 0 40px; letter-spacing: -0.01em; }
+.cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
+.cols h3 { font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.cols ul { list-style: none; margin: 0; padding: 0; }
+.cols li { padding: 5px 0; color: var(--ink); font-size: 14px; }
+.cols li span { display: block; font-size: 12px; color: var(--muted); }
+footer { max-width: 1080px; margin: 60px auto 0; padding: 22px 34px 48px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+@media (max-width: 900px) {
+  .viewer { height: auto; min-height: 0; overflow: visible; }
+  #terrain { position: relative; height: 70svh; }
+  .title { left: 20px; top: 18px; }
+  .panel { position: static; width: auto; max-height: none; margin: 0 14px; }
+  .dock { position: static; margin: 16px 20px 0; right: auto; }
+  .zoom .round:not(#help) { display: none; }
+  .tour-card { width: calc(100vw - 32px); }
+  .cols { grid-template-columns: 1fr 1fr; }
+  .study .row2 { grid-template-columns: 1fr; gap: 24px; }
+  .steps { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<section class="viewer" aria-label="3D flood viewer">
+  <canvas id="terrain" aria-label="3D relief of Calais with the flood segmentation of the selected Sentinel-1 pass. Drag to orbit, Ctrl or Command and scroll to zoom."></canvas>
+  <div class="labels" id="labels" aria-hidden="true"></div>
+  <div class="title"><small>Sentinel-1 · Nov 2023 – Jan 2024</small><h1>Calais floods</h1></div>
+
+  <aside class="panel" aria-label="Viewer controls">
+    <div class="group">
+      <div class="label">Layers</div>
+      <button class="tog" data-k="ai" aria-pressed="true" style="--c:var(--ai)"><i></i>AI segmentation</button>
+      <button class="tog" data-k="gfm" aria-pressed="true" style="--c:var(--gfm)"><i></i>Copernicus GFM</button>
+      <button class="tog" data-k="ems" aria-pressed="true" style="--c:var(--ems)"><i class="ring"></i>EMS outline</button>
+      <button class="tog" data-k="mask" aria-pressed="false" style="--c:var(--flag)"><i></i>Hide flagged pixels</button>
+    </div>
+    <div class="group">
+      <div class="label">Radar</div>
+      <div class="tabs" id="radar-when"><button data-v="before" aria-pressed="false">Before</button><button data-v="after" aria-pressed="true">After</button></div>
+      <input type="range" id="mix" min="0" max="1" step="0.01" value="0.4" aria-label="Blend from relief colours to radar image" style="margin-top:8px">
+      <div class="ends"><span>Relief</span><span>Radar</span></div>
+    </div>
+    <div class="group">
+      <div class="label">Passes</div>
+      <div class="tabs dates" id="dates"></div>
+      <div class="player">
+        <button class="round" id="play" aria-label="Pause"></button>
+        <div class="track"><i id="progress"></i></div>
+        <button class="round txt" id="speed" aria-label="Playback speed">1×</button>
+      </div>
+      <div class="when" id="when"></div>
+    </div>
+    <div class="group">
+      <div class="label">Relief <b id="exag-v">×12</b></div>
+      <input type="range" id="exag" min="1" max="40" step="1" value="12" aria-label="Vertical exaggeration">
+      <div class="tabs" id="palette" style="margin-top:6px"><button data-v="0" aria-pressed="true">Terrain</button><button data-v="1" aria-pressed="false">Mono</button><button data-v="2" aria-pressed="false">Heat</button><button data-v="lines" aria-pressed="false">Lines</button></div>
+    </div>
+    <div class="group">
+      <div class="label">Display</div>
+      <button class="tog" data-k="names" aria-pressed="true" style="--c:var(--ink)"><i></i>Town names</button>
+      <button class="tog" data-k="water" aria-pressed="true" style="--c:#1c3a54"><i></i>Sea &amp; lakes</button>
+      <button class="tog" data-k="hydro" aria-pressed="true" style="--c:#42769c"><i></i>Water network</button>
+      <button class="tog" data-k="compass" aria-pressed="true" style="--c:var(--ink)"><i class="ring"></i>Compass</button>
+    </div>
+    <div class="group">
+      <div class="label">This pass</div>
+      <div id="stats"></div>
+    </div>
+  </aside>
+
+  <div class="dock">
+    <div class="zoom"><button class="round" id="help" aria-label="Replay the guided tour">?</button><button class="round" id="zin" aria-label="Zoom in">+</button><button class="round" id="zout" aria-label="Zoom out">−</button><button class="round" id="zhome" aria-label="Reset view"><svg viewBox="0 0 12 12"><path d="M6 1 11 5.5V11H7.5V8h-3v3H1V5.5z"/></svg></button></div>
+    <div class="legend"><span><i style="background:var(--ai)"></i>AI</span><span><i style="background:var(--gfm)"></i>GFM</span><span><i style="background:var(--ink)"></i>Both</span><span><i class="ring"></i>EMS</span></div>
+    <div class="cbar">Elevation<div class="bar" id="cbar"></div><div class="ends"><span>0 m</span><span>60 m</span></div></div>
+  </div>
+</section>
+
+<div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+  <div class="tour-hole" id="tour-hole"></div>
+  <div class="tour-card" id="tour-card">
+    <div class="n" id="tour-n"></div>
+    <h3 id="tour-title"></h3>
+    <div id="tour-text"></div>
+    <div class="pips" id="tour-pips"></div>
+    <div class="tour-nav">
+      <button class="skip" id="tour-skip">Skip tour</button>
+      <div class="go"><button class="round" id="tour-back">Back</button><button class="round primary" id="tour-next">Next</button></div>
+    </div>
+  </div>
+</div>
+
+<section class="study" id="study">
+  <div class="row2">
+    <div>
+      <h3>Why this study</h3>
+      <h2>7 November 2023</h2>
+      <p>After days of heavy rain, the drainage canals of the Calais polders overflowed. The same afternoon, the European Commission activated Copernicus emergency mapping (<b>EMSR706</b>).</p>
+      <p>Optical satellites need a clear sky. The image on the right, published by Copernicus for the same event about 55 km south, could only be taken on <b>11 November</b>, and clouds still cover part of it. Sentinel-1 radar sees through clouds, day and night, which is why this project maps the floods from radar.</p>
+    </div>
+    <figure>
+      <img id="press" alt="Copernicus Sentinel-2 false-colour image of flooding in the Canche valley between Étaples and Montreuil-sur-Mer, 11 November 2023">
+      <figcaption>Flooding in the Canche valley, Pas-de-Calais, 11 November 2023. False colour: vegetation red, flood water cyan. Credit: European Union, Copernicus Sentinel-2 imagery (Copernicus Image of the Day, via Wikimedia Commons).</figcaption>
+    </figure>
+  </div>
+  <div class="row2">
+    <div>
+      <h3>How the satellite sees water</h3>
+      <h2>A mirror for radar</h2>
+      <p>Sentinel-1 sends a microwave pulse at an angle and listens to the echo. Fields and towns are rough and scatter part of it back: they look <b>bright</b>. Calm water reflects the pulse away like a mirror: it looks <b>dark</b>.</p>
+      <p>So a flooded field is a pixel that turned dark compared with the dry autumn. Below, every pixel of 7 November: inside the official flood outline, most pixels darkened, but many only moderately (flooded crops, wet soil), which is what makes the task hard.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 640 300" role="img" aria-label="Radar backscatter over land, open water and flooded vegetation">
+        <g fill="none" stroke="#b9b8b2" stroke-width="1.2">
+          <rect x="34" y="22" width="34" height="20" rx="3" fill="#000"/><path d="M10 32h24M68 32h24"/><rect x="0" y="26" width="10" height="12" fill="#1c1c1c"/><rect x="92" y="26" width="10" height="12" fill="#1c1c1c"/>
+        </g>
+        <text x="112" y="36" font-size="11" fill="#7b7a75">Sentinel-1</text>
+        <g stroke="#f2f1ee" stroke-width="1" stroke-dasharray="4 4" fill="none" opacity=".55">
+          <path d="M60 46 L140 222"/><path d="M60 46 L340 232"/><path d="M60 46 L540 222"/>
+        </g>
+        <!-- land -->
+        <path d="M80 236 l12 -10 l10 8 l14 -12 l12 9 l10 -6 l14 10 l12 -7 l16 9" fill="none" stroke="#b9b8b2" stroke-width="1.5"/>
+        <g stroke="#f2f1ee" stroke-width="1.3" fill="none" marker-end="url(#ah)">
+          <path d="M140 224 L112 196"/><path d="M140 224 L150 190"/><path d="M140 224 L176 202"/><path d="M140 224 L92 210"/>
+        </g>
+        <path d="M128 218 L76 62" stroke="#f2f1ee" stroke-width="1.6" fill="none" marker-end="url(#ah)" opacity=".8"/>
+        <text x="140" y="262" text-anchor="middle" font-size="12" fill="#f2f1ee">Field, town</text>
+        <text x="140" y="280" text-anchor="middle" font-size="11" fill="#7b7a75">echo returns · bright</text>
+        <!-- water -->
+        <path d="M262 236 H420" stroke="#3987e5" stroke-width="2"/>
+        <path d="M262 244 H420 M282 252 H400" stroke="#3987e5" stroke-width="1" opacity=".5"/>
+        <path d="M340 234 L452 160" stroke="#f2f1ee" stroke-width="1.6" fill="none" marker-end="url(#ah)"/>
+        <text x="340" y="262" text-anchor="middle" font-size="12" fill="#f2f1ee">Open water</text>
+        <text x="340" y="280" text-anchor="middle" font-size="11" fill="#7b7a75">reflected away · dark</text>
+        <!-- flooded vegetation -->
+        <path d="M480 236 H600" stroke="#3987e5" stroke-width="2"/>
+        <g stroke="#1baf7a" stroke-width="1.6"><path d="M500 236 V206"/><path d="M522 236 V200"/><path d="M544 236 V208"/><path d="M566 236 V202"/><path d="M588 236 V210"/></g>
+        <path d="M532 234 L548 234 L548 214" stroke="#f2f1ee" stroke-width="1.3" fill="none"/>
+        <path d="M548 214 L86 62" stroke="#f2f1ee" stroke-width="2.4" fill="none" marker-end="url(#ah)" opacity=".85"/>
+        <text x="540" y="262" text-anchor="middle" font-size="12" fill="#f2f1ee">Flooded crops</text>
+        <text x="540" y="280" text-anchor="middle" font-size="11" fill="#7b7a75">double bounce · can look bright</text>
+        <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#f2f1ee"/></marker></defs>
+      </svg>
+      <div class="ds">
+        <div><small>Outside the official flood outline</small><div id="ds-other"></div></div>
+        <div><small>Inside the official flood outline</small><div id="ds-ems"></div></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <h3>How the model was trained</h3>
+    <h2>From radar to a flood map</h2>
+    <ol class="steps" id="steps"></ol>
+  </div>
+</section>
+
+<section class="tools" id="tools">
+  <h2>Tools &amp; resources</h2>
+  <div class="cols">
+    <div><h3>Data</h3><ul>
+      <li>Sentinel-1 RTC VV/VH<span>Microsoft Planetary Computer</span></li>
+      <li>Sentinel-1 GRD<span>Copernicus Data Space, openEO</span></li>
+      <li>Sen1Floods11<span>training set</span></li>
+      <li>IGN RGE ALTI<span>relief, 20 m</span></li>
+    </ul></div>
+    <div><h3>References</h3><ul>
+      <li>Copernicus EMS<span>rapid mapping EMSR706</span></li>
+      <li>Copernicus GFM<span>EODC STAC</span></li>
+      <li>ERA5<span>Open-Meteo</span></li>
+    </ul></div>
+    <div><h3>Compute</h3><ul>
+      <li>ROMEO supercomputer<span>Université de Reims</span></li>
+      <li>Slurm<span>batch jobs, job arrays</span></li>
+      <li>Dask distributed<span>1–4 x64 CPU nodes</span></li>
+      <li>NVIDIA GH200<span>GPU inference</span></li>
+    </ul></div>
+    <div><h3>Software</h3><ul>
+      <li>Python 3.12</li>
+      <li>Rasterio · GDAL · NumPy</li>
+      <li>scikit-learn<span>gradient boosting</span></li>
+      <li>PyTorch 2.7 · CUDA 12.8</li>
+      <li>WebGL 2<span>this viewer</span></li>
+    </ul></div>
+  </div>
+</section>
+
+<footer>
+  <span>Contains modified Copernicus Sentinel data 2023–2024 · Copernicus EMS © European Union · IGN RGE ALTI® · Waterways © OpenStreetMap contributors (ODbL)</span>
+  <span><a href="README.md">Code &amp; methods</a></span>
+</footer>
+
+<script type="module">
+const DATA = /*__DATA__*/null;
+const BLOBS = /*__BLOBS__*/null;
+const IMAGES = /*__IMAGES__*/null;
+
+const C = { ai: "#d95926", gfm: "#3987e5", ems: "#9085e9", ink: "#f2f1ee" };
+const { width: W, height: H, pixel_m: PX } = DATA.grid;
+const N = W * H, BIT = DATA.bits, ND = DATA.grid.dem_nodata;
+const has = (b, k) => (b >> BIT[k]) & 1;
+const T = Object.fromEntries(DATA.timeline.map(t => [t.date, t]));
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const fmtDate = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const fmtShort = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const ha = v => v == null ? "–" : Math.round(v).toLocaleString("en-GB") + " ha";
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const ICON = { play: '<svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z"/></svg>', pause: '<svg viewBox="0 0 12 12"><path d="M2.5 1.5h2.6v9H2.5zM6.9 1.5h2.6v9H6.9z"/></svg>' };
+
+/* data */
+async function inflate(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+}
+function loadGray(uri) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0, W, H);
+      const d = x.getImageData(0, 0, W, H).data, out = new Uint8Array(N);
+      for (let i = 0; i < N; i++) out[i] = d[i * 4];
+      resolve(out);
+    };
+    img.onerror = reject; img.src = uri;
+  });
+}
+const raw = await inflate(BLOBS.layers);
+const LAYERS = Object.fromEntries(DATA.replay.map((d, i) => [d, raw.subarray(i * N, (i + 1) * N)]));
+const demBytes = await inflate(BLOBS.dem);
+const DEM = new Int16Array(demBytes.buffer, demBytes.byteOffset, N);
+const RADAR = {};
+await Promise.all(Object.keys(IMAGES).map(async k => { RADAR[k] = await loadGray(IMAGES[k]); }));
+const EMS_EDGE = (() => {
+  const b = LAYERS["2023-11-07"], e = new Uint8Array(N);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x, inside = has(b[i], "ems");
+    if ([i - 1, i + 1, i - W, i + W].some(j => has(b[j], "ems") !== inside)) e[i] = 1;
+  }
+  return e;
+})();
+// Permanent water (canals, ponds, port): union of the GFM reference water mask over all passes.
+const WATER = (() => { const w = new Uint8Array(N); for (const d of DATA.replay) { const b = LAYERS[d]; for (let i = 0; i < N; i++) if (has(b[i], "ref_water")) w[i] = 1; } return w; })();
+const WATER_RGB = [28, 58, 84], NET_RGB = [66, 118, 156];
+// OpenStreetMap waterways rasterised on the 20 m grid; rivers and canals two cells wide.
+const NET = (() => {
+  const m = new Uint8Array(N), set = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < H) m[y * W + x] = 1; };
+  for (const way of DATA.waterways) {
+    const wide = way[0] === 3;
+    for (let k = 1; k + 3 < way.length; k += 2) {
+      let x0 = Math.round(way[k]), y0 = Math.round(way[k + 1]); const x1 = Math.round(way[k + 2]), y1 = Math.round(way[k + 3]);
+      const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
+      for (;;) { set(x0, y0); if (wide) { set(x0 + 1, y0); set(x0, y0 + 1); } if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+    }
+  }
+  return m;
+})();
+function paint(out, date, o) {
+  const b = LAYERS[date], ai = hex(C.ai), g = hex(C.gfm), ink = hex(C.ink), v = hex(C.ems);
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    const bits = b[i]; out[p + 3] = 0;
+    const water = o.water && WATER[i], net = o.hydro && NET[i];
+    if (has(bits, "nodata") && !water && !net) continue;
+    const det = o.ai && has(bits, "trees") && !(o.mask && has(bits, "advisory")), ref = o.gfm && has(bits, "gfm");
+    let col = det && ref ? ink : det ? ai : ref ? g : null, al = 245;
+    if (!col && net) { col = NET_RGB; al = 230; }
+    else if (!col && water) { col = WATER_RGB; al = 235; }
+    if (o.ems && date === "2023-11-07" && EMS_EDGE[i]) { col = v; al = 245; }
+    if (col) { out[p] = col[0]; out[p + 1] = col[1]; out[p + 2] = col[2]; out[p + 3] = al; }
+  }
+  return out;
+}
+
+/* WebGL terrain */
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm3 = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2), nf = 1 / (n - f); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * nf, -1, 0, 0, 2 * f * n * nf, 0]; };
+const lookAt = (e, c, u) => { const z = norm3([e[0] - c[0], e[1] - c[1], e[2] - c[2]]), x = norm3(cross3(u, z)), y = cross3(z, x); return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot3(x, e), -dot3(y, e), -dot3(z, e), 1]; };
+const mul4 = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+
+function createTerrain(canvas) {
+  const gl = canvas.getContext("webgl2", { antialias: true });
+  if (!gl) { canvas.insertAdjacentHTML("afterend", '<p style="position:absolute;top:45%;left:34px;color:#7b7a75">WebGL2 is not available in this browser.</p>'); return null; }
+  const S = 2, nx = Math.ceil(W / S), ny = Math.ceil(H / S), K = PX / 1000;
+  const hAt = (x, y) => { x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y)); const v = DEM[y * W + x]; return v === ND ? -1 : v / 10; };
+  const xz = new Float32Array(nx * ny * 2), hh = new Float32Array(nx * ny), gr = new Float32Array(nx * ny * 2), uv = new Float32Array(nx * ny * 2);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = Math.min(i * S, W - 1), y = Math.min(j * S, H - 1), k = j * nx + i, v = DEM[y * W + x];
+    xz[2 * k] = (x - W / 2) * K; xz[2 * k + 1] = (y - H / 2) * K; hh[k] = v === ND ? -1000 : v / 10;
+    gr[2 * k] = (hAt(x + 1, y) - hAt(x - 1, y)) / (2 * PX); gr[2 * k + 1] = (hAt(x, y + 1) - hAt(x, y - 1)) / (2 * PX);
+    uv[2 * k] = (x + .5) / W; uv[2 * k + 1] = (y + .5) / H;
+  }
+  const idx = new Uint32Array((nx - 1) * (ny - 1) * 6);
+  for (let j = 0, p = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; idx.set([a, c, b, b, c, d], p); p += 6; }
+  const vs = `#version 300 es
+  in vec2 aXZ; in float aH; in vec2 aG; in vec2 aUV;
+  uniform mat4 uMVP; uniform float uExag;
+  out vec3 vN; out vec2 vUV; out float vH; out float vSea; out float vDepth;
+  void main() {
+    float sea = aH < -500.0 ? 1.0 : 0.0; float h = sea > 0.5 ? -1.0 : aH;
+    vN = normalize(vec3(-aG.x * uExag, 1.0, -aG.y * uExag)); vUV = aUV; vH = h; vSea = sea;
+    gl_Position = uMVP * vec4(aXZ.x, h * 0.001 * uExag, aXZ.y, 1.0); vDepth = gl_Position.w;
+  }`;
+  const fs = `#version 300 es
+  precision highp float;
+  in vec3 vN; in vec2 vUV; in float vH; in float vSea; in float vDepth;
+  uniform sampler2D uOverlay; uniform sampler2D uRadar; uniform vec3 uSun; uniform float uMix; uniform float uStyle;
+  uniform int uPalette; uniform float uTime; uniform vec2 uGrid; uniform vec2 uFog;
+  out vec4 frag;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  vec3 ramp(vec3 a, vec3 b, vec3 c, vec3 d, float t) { return t < .33 ? mix(a, b, t / .33) : t < .66 ? mix(b, c, (t - .33) / .33) : mix(c, d, (t - .66) / .34); }
+  vec3 palette(float h) {
+    float t = clamp(h / 60.0, 0.0, 1.0);
+    if (uPalette == 0) return ramp(vec3(.08,.20,.20), vec3(.27,.42,.28), vec3(.66,.60,.40), vec3(.95,.92,.86), pow(t, .7));
+    if (uPalette == 1) return mix(vec3(.10), vec3(.96), pow(t, .65));
+    return ramp(vec3(.04,.02,.10), vec3(.50,.05,.20), vec3(.95,.45,.06), vec3(1.,.96,.65), pow(t, .7));
+  }
+  void main() {
+    float diff = max(dot(normalize(vN), normalize(uSun)), 0.0);
+    vec3 elev = palette(vH) * (0.32 + 0.85 * diff);
+    float r = texture(uRadar, vUV).r;
+    vec3 surf = mix(elev, vec3(r) * (0.55 + 0.6 * diff), uMix);
+    float u = vUV.y * uGrid.y / 3.0, w = fwidth(u), dl = abs(fract(u) - 0.5);
+    float line = mix(1.0 - smoothstep(0.16, 0.16 + 1.4 * w, dl), 0.36, smoothstep(0.3, 0.65, w));
+    float n = hash(vec2(floor(vUV.x * uGrid.x), floor(u)));
+    float dash = smoothstep(n - 0.08, n + 0.08, dot(surf, vec3(.3, .55, .15)) * 1.2);
+    vec3 col = mix(surf, surf * line * dash * 1.1, uStyle);
+    vec4 ov = texture(uOverlay, vUV);
+    float shimmer = 0.06 * sin(uTime * 1.5 + vUV.x * 80.0 + vUV.y * 50.0);
+    col = mix(col, ov.rgb * (0.95 + 0.25 * diff + shimmer) * mix(1.0, line * 0.6 + 0.55, uStyle), ov.a);
+    vec3 sea = vec3(.045, .085, .125) + r * vec3(.05, .07, .09);   // deep navy, radar sea texture
+    col = vSea > 0.5 ? sea : col;
+    col = mix(col, vec3(0.0), smoothstep(uFog.x, uFog.y, vDepth));
+    frag = vec4(col, 1.0);
+  }`;
+  const prog = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(prog, sh); }
+  gl.linkProgram(prog); gl.useProgram(prog); gl.bindVertexArray(gl.createVertexArray());
+  const attr = (name, data, size) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); };
+  attr("aXZ", xz, 2); attr("aH", hh, 1); attr("aG", gr, 2); attr("aUV", uv, 2);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  const tex = (unit, fmt, internal) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, W, H, 0, fmt, gl.UNSIGNED_BYTE, null);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); return t; };
+  const tOv = tex(0, gl.RGBA, gl.RGBA8), tRad = tex(1, gl.RED, gl.R8);
+  const U = n => gl.getUniformLocation(prog, n);
+  gl.uniform1i(U("uOverlay"), 0); gl.uniform1i(U("uRadar"), 1); gl.uniform3f(U("uSun"), -0.55, 0.6, -0.4); gl.uniform2f(U("uGrid"), W, H);
+  gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 1);
+  const home = { yaw: 0.55, pitch: 0.62, dist: 27 };
+  const cam = { ...home, exag: 12, mix: 0.4, style: 0, palette: 0, auto: !reduced };
+  let dirty = true, visible = true, last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(now - last, 50); last = now;
+    if (!visible) return;
+    if (cam.auto) cam.yaw += dt * 0.00004;
+    if (!reduced) dirty = true;
+    const dpr = Math.min(devicePixelRatio || 1, 2), cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; dirty = true; }
+    if (!dirty) return; dirty = false;
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const asp = canvas.width / canvas.height, d = cam.dist * Math.max(1, 1.3 / asp);
+    const e = [d * Math.cos(cam.pitch) * Math.sin(cam.yaw), d * Math.sin(cam.pitch), d * Math.cos(cam.pitch) * Math.cos(cam.yaw)];
+    const shift = asp > 1.2 ? -0.12 : 0;
+    const mvp = mul4([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, shift, -0.1, 0, 1], mul4(persp(0.62, asp, 0.3, 200), lookAt(e, [0, 0, 0.6], [0, 1, 0])));
+    gl.uniformMatrix4fv(U("uMVP"), false, mvp); gl.uniform1f(U("uExag"), cam.exag); gl.uniform1f(U("uMix"), cam.mix); gl.uniform1f(U("uStyle"), cam.style);
+    gl.uniform1i(U("uPalette"), cam.palette); gl.uniform1f(U("uTime"), now / 1000); gl.uniform2f(U("uFog"), d * 1.1, d * 2.6);
+    gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_INT, 0);
+    for (const hook of hooks) hook(mvp, canvas.clientWidth, canvas.clientHeight, cam.exag);
+  }
+  const hooks = [];
+  requestAnimationFrame(frame);
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; }).observe(canvas);
+  let drag = null;
+  canvas.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; cam.auto = false; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", e => { if (!drag) return; cam.yaw -= (e.clientX - drag.x) * 0.005; cam.pitch = Math.max(0.12, Math.min(1.45, cam.pitch + (e.clientY - drag.y) * 0.004)); drag = { x: e.clientX, y: e.clientY }; dirty = true; });
+  canvas.addEventListener("pointerup", () => { drag = null; });
+  canvas.addEventListener("wheel", e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.004)); }, { passive: false });
+  canvas.addEventListener("dblclick", () => reset());
+  const zoom = f => { cam.dist = Math.max(6, Math.min(50, cam.dist * f)); dirty = true; };
+  const reset = () => { Object.assign(cam, home, { auto: !reduced }); dirty = true; };
+  return {
+    overlay(rgba) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tOv); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba); dirty = true; },
+    radar(g) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tRad); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RED, gl.UNSIGNED_BYTE, g); dirty = true; },
+    set(o) { Object.assign(cam, o); dirty = true; }, zoom, reset,
+    onFrame(fn) { hooks.push(fn); dirty = true; },
+  };
+}
+
+/* controls */
+const st = { i: DATA.replay.indexOf("2023-11-07"), ai: true, gfm: true, ems: true, mask: false, names: true, compass: true, water: true, hydro: true, when: "after", play: !reduced, speed: 1, t0: performance.now() };
+const SPEEDS = [0.5, 1, 2, 4], STEP_MS = 3200;
+const view = createTerrain($("terrain"));
+const buf = new Uint8Array(N * 4);
+function tabs(id, fn) { $(id).onclick = e => { const b = e.target.closest("button"); if (!b) return; for (const x of $(id).children) x.setAttribute("aria-pressed", x === b); fn(b.dataset.v); }; }
+function render() {
+  const d = DATA.replay[st.i], t = T[d];
+  if (view) { view.overlay(paint(buf, d, st)); view.radar(st.when === "before" ? RADAR.reference : RADAR[d]); }
+  for (const b of $("dates").children) b.setAttribute("aria-pressed", b.dataset.v === d);
+  $("when").textContent = `${fmtDate(d)} · ${DATA.pass_utc[d] || "05:59"} UTC`;
+  const rows = [["AI", ha(t.area_ha.trees), C.ai], ["GFM", t.gfm_available ? ha(t.area_ha.gfm) : "no product", C.gfm], ["Agreement", t.csi_vs_gfm ? t.csi_vs_gfm.trees.toFixed(2) : "–"]];
+  $("stats").innerHTML = rows.map(([k, v, c]) => `<div class="stat"><span>${c ? `<i style="background:${c}"></i>` : ""}${k}</span><b>${v}</b></div>`).join("");
+  st.t0 = performance.now();
+}
+$("dates").innerHTML = DATA.replay.map(d => `<button data-v="${d}" class="${T[d].advisory && T[d].advisory.fraction > 0.5 ? "warn" : ""}" title="${T[d].advisory && T[d].advisory.fraction > 0.5 ? "GFM advisory flags over most of the area" : ""}">${fmtShort(d)}</button>`).join("");
+$("dates").onclick = e => { const b = e.target.closest("button"); if (!b) return; st.i = DATA.replay.indexOf(b.dataset.v); render(); };
+for (const b of document.querySelectorAll(".tog")) b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); st[b.dataset.k] = on; render(); };
+tabs("radar-when", v => { st.when = v; render(); });
+tabs("palette", v => { if (v === "lines") view?.set({ style: 1 }); else { view?.set({ style: 0, palette: +v }); paintBar(+v); } });
+$("mix").oninput = e => view?.set({ mix: +e.target.value });
+$("exag").oninput = e => { view?.set({ exag: +e.target.value }); $("exag-v").textContent = `×${e.target.value}`; };
+$("zin").onclick = () => view?.zoom(0.85); $("zout").onclick = () => view?.zoom(1.18); $("zhome").onclick = () => view?.reset();
+const setPlay = on => { st.play = on; st.t0 = performance.now(); $("play").innerHTML = on ? ICON.pause : ICON.play; $("play").setAttribute("aria-label", on ? "Pause" : "Play"); };
+$("play").onclick = () => setPlay(!st.play);
+$("speed").onclick = () => { st.speed = SPEEDS[(SPEEDS.indexOf(st.speed) + 1) % SPEEDS.length]; $("speed").textContent = `${st.speed}×`; };
+(function tick(now) {
+  if (st.play) { const p = (now - st.t0) / (STEP_MS / st.speed); if (p >= 1) { st.i = (st.i + 1) % DATA.replay.length; render(); } else $("progress").style.width = `${p * 100}%`; }
+  requestAnimationFrame(tick);
+})(performance.now());
+const BARS = [["#143333", "#456b47", "#a89966", "#f2ebdb"], ["#1a1a1a", "#7a7a7a", "#bdbdbd", "#f5f5f5"], ["#0a0519", "#800d33", "#f2730f", "#fff5a6"]];
+function paintBar(k) { $("cbar").style.background = `linear-gradient(90deg, ${BARS[k].join(", ")})`; }
+paintBar(0); setPlay(st.play); render();
+
+/* town names and compass, projected with the terrain each frame */
+(() => {
+  if (!view) return;
+  const K = PX / 1000, TOWNS = 12, LIFT_KM = 0.08, EDGE_KM = 0.7;
+  const ground = (x, y) => { const v = DEM[Math.max(0, Math.min(H - 1, Math.round(y))) * W + Math.max(0, Math.min(W - 1, Math.round(x)))]; return v === ND ? 0 : v / 10; };
+  const towns = [...DATA.basemap.communes].sort((a, b) => b.area_px - a.area_px).slice(0, TOWNS);
+  const items = towns.map(c => ({ kind: "names", X: (c.label[0] - W / 2) * K, Z: (c.label[1] - H / 2) * K, h: ground(c.label[0], c.label[1]),
+    html: `<i></i><span>${c.name}</span>`, cls: `lab town${c.name === "Calais" ? " big" : ""}` }));
+  const hw = W / 2 * K, hh = H / 2 * K;
+  for (const [l, X, Z] of [["N", 0, -hh - EDGE_KM], ["S", 0, hh + EDGE_KM], ["W", -hw - EDGE_KM, 0], ["E", hw + EDGE_KM, 0]])
+    items.push({ kind: "compass", X, Z, h: 0, html: `<span class="ar">→</span><span class="lt">${l}</span>`, cls: `lab card${l === "N" ? " n" : ""}` });
+  const ARROW_GAP_PX = 17;
+  for (const it of items) { it.el = document.createElement("div"); it.el.className = it.cls; it.el.innerHTML = it.html; $("labels").appendChild(it.el); }
+  const project = (m, X, Y, Z, w, hgt) => {
+    const cx = m[0] * X + m[4] * Y + m[8] * Z + m[12], cy = m[1] * X + m[5] * Y + m[9] * Z + m[13], cw = m[3] * X + m[7] * Y + m[11] * Z + m[15];
+    return cw <= 0 ? null : [((cx / cw) * 0.5 + 0.5) * w, (0.5 - (cy / cw) * 0.5) * hgt];
+  };
+  view.onFrame((m, w, hgt, exag) => {
+    const centre = project(m, 0, LIFT_KM, 0, w, hgt);
+    for (const it of items) {
+      const p = st[it.kind] ? project(m, it.X, it.h * 0.001 * exag + LIFT_KM, it.Z, w, hgt) : null;
+      if (!p) { it.el.style.display = "none"; continue; }
+      it.el.style.display = "";
+      it.el.style.transform = `translate(${p[0]}px, ${p[1]}px)`;
+      if (it.kind !== "compass" || !centre) continue;
+      // Arrow sits between the plane and the letter and points from the centre towards the letter on screen.
+      const dx = p[0] - centre[0], dy = p[1] - centre[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      const [ar, lt] = it.el.children;
+      ar.style.transform = `translate(-50%, -50%) translate(${-ux * ARROW_GAP_PX}px, ${-uy * ARROW_GAP_PX}px) rotate(${Math.atan2(uy, ux)}rad)`;
+      lt.style.transform = "translate(-50%, -50%)";
+    }
+  });
+})();
+
+/* study section */
+$("press").src = DATA.press || "";
+if (!DATA.press) $("press").closest("figure").remove();
+(() => {
+  const D = DATA.decision, vv = D.vv_edges, dl = D.delta_edges, [ta, tb] = D.thresholds, NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+  const panel = (id, counts, color) => {
+    const w = 300, h = 250, m = { l: 34, r: 6, t: 6, b: 30 }, svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": "Radar level against change since 26 October" }, $(id));
+    const X = v => m.l + (v - vv[0]) / (vv.at(-1) - vv[0]) * (w - m.l - m.r), Y = v => h - m.b - (v - dl[0]) / (dl.at(-1) - dl[0]) * (h - m.t - m.b);
+    let max = 0; for (const r of counts) for (const c of r) max = Math.max(max, c);
+    for (let i = 0; i < counts.length; i++) for (let j = 0; j < counts[i].length; j++) {
+      const c = counts[i][j]; if (!c) continue;
+      el("rect", { x: X(vv[j]), y: Y(dl[i + 1]), width: X(vv[j + 1]) - X(vv[j]) + .3, height: Y(dl[i]) - Y(dl[i + 1]) + .3, fill: color, opacity: (0.08 + 0.92 * Math.log1p(c) / Math.log1p(max)).toFixed(3) }, svg);
+    }
+    el("rect", { x: X(vv[0]), y: Y(ta), width: X(tb) - X(vv[0]), height: Y(dl[0]) - Y(ta), fill: "none", stroke: "#f2f1ee", "stroke-dasharray": "3 3" }, svg);
+    for (const v of [-25, -15, -5]) { const t = el("text", { x: X(v), y: h - 14, "text-anchor": "middle", "font-size": 10, fill: "#7b7a75" }, svg); t.textContent = v; }
+    for (const v of [-10, 0]) { const t = el("text", { x: m.l - 6, y: Y(v) + 3, "text-anchor": "end", "font-size": 10, fill: "#7b7a75" }, svg); t.textContent = v; }
+    const t1 = el("text", { x: (w + m.l) / 2, y: h - 2, "text-anchor": "middle", "font-size": 10, fill: "#b9b8b2" }, svg); t1.textContent = "radar level on 7 Nov, dB";
+    const t2 = el("text", { x: X(vv[0]) + 4, y: Y(dl[0]) - 6, "font-size": 10, fill: "#f2f1ee" }, svg); t2.textContent = "dark & darker";
+    return svg;
+  };
+  panel("ds-other", D.other, "#b9b8b2");
+  panel("ds-ems", D.ems, C.ems);
+  const ev = DATA.event.scores.evaluation_zone, cal = DATA.calibration;
+  const steps = [
+    ["Data", `${DATA.dates.length} Sentinel-1 passes (VV and VH polarisations), terrain-corrected and stacked on one 10 m grid with Dask on ROMEO.`],
+    ["Labels", "The Copernicus EMS flood outline of 7 November 2023, the only official map of the event."],
+    ["Features", "Radar level at two window sizes, its change against the median of four dry autumn passes, and a water-likelihood layer from a network pre-trained on Sen1Floods11."],
+    ["Training", "Gradient boosting on every flooded pixel and a sample of dry ones. Four west–east strips with 500 m buffers: each strip is predicted by a model that never saw it."],
+    ["Calibration", cal ? `Decision threshold set to ${cal.final_threshold} by nested cross-validation. Score against EMS: CSI ${ev["Gradient boosting (CV)"].csi.toFixed(3)}, on par with Copernicus GFM (${ev["GFM ensemble"].csi.toFixed(3)}).` : "Decision threshold chosen by cross-validation."],
+  ];
+  $("steps").innerHTML = steps.map(([k, v]) => `<li><b>${k}</b>${v}</li>`).join("");
+})();
+
+/* guided tour */
+const flagged = DATA.replay.filter(d => T[d].advisory && T[d].advisory.fraction > 0.5).map(fmtShort);
+const dot = c => `<span class="sw" style="background:${c}"></span>`;
+const STEPS = [
+  { title: "Calais floods, seen by radar", text: `<p>In November 2023 and January 2024 the polders around Calais flooded under thick cloud. Sentinel-1 radar sees through clouds.</p><p>This viewer shows, pass by pass, where an AI model detected water on the 3D relief of Calais.</p>` },
+  { target: "#terrain", rect: () => { const r = $("terrain").getBoundingClientRect(), p = $("terrain").closest(".viewer").querySelector(".panel").getBoundingClientRect(), right = innerWidth > 900 ? p.left - 24 : r.right - 16; return { left: r.left + 16, top: Math.max(r.top, 0) + 90, width: right - r.left - 32, height: Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) - 200 }; },
+    title: "Explore the terrain", text: `<p>Drag to orbit around Calais. Hold <b>Ctrl</b> or <b>⌘</b> and scroll to zoom, double-click to reset.</p><p>The buttons at the bottom left do the same, and <b>?</b> replays this tour.</p>` },
+  { target: ".group:nth-of-type(1)", title: "What the colours mean",
+    text: `<p>${dot(C.ai)} <b>AI</b>: water detected by the model.<br>${dot(C.gfm)} <b>Copernicus GFM</b>: the operational flood service, as a reference.<br>${dot(C.ink)} <b>White</b>: both agree.<br>${dot(C.ems)} <b>EMS outline</b>: the official flood map, 7 Nov only.</p><p>Click a line to show or hide a layer.</p>` },
+  { target: ".group:nth-of-type(2)", title: "Before and after",
+    text: `<p><b>Before</b> drapes the dry autumn radar on the relief, <b>After</b> the selected pass. Flooded fields turn dark after.</p><p>The slider blends the relief colours into the radar image.</p>` },
+  { target: "#dates", title: "The passes, and the yellow dots",
+    text: `<p>Each date is one Sentinel-1 pass over Calais, at about 05:59 UTC.</p><p>A <span class="dot"></span> <b>yellow dot</b> marks a pass where Copernicus GFM warns that the radar is unreliable over most of the area: frost, wet snow or strong wind make dry ground look like water.</p><p>That is the case on <b>${flagged.join(", ")}</b>. Open 18 Jan, then turn on <b>Hide flagged pixels</b>: most false detections disappear.</p>` },
+  { target: ".player", title: "Play the flood", text: `<p>Play steps through the passes in time order. The button on the right changes the speed.</p>` },
+  { target: ".group:nth-of-type(4)", title: "Shape the relief", text: `<p>The slider exaggerates the height (×1 is true scale). Pick a colour palette, or <b>Lines</b> for a scanline rendering.</p>` },
+  { target: ".group:nth-of-type(5)", title: "Find your way", text: `<p><b>Town names</b> pins the main communes, <b>Sea &amp; lakes</b> and <b>Water network</b> draw the sea, ponds and the canals and drainage ditches (OpenStreetMap), <b>Compass</b> marks north, east, south and west on the edges of the plane. Both follow the terrain as you orbit.</p>` },
+  { target: ".group:nth-of-type(6)", title: "Read the numbers", text: `<p>Flooded area found by the AI and by GFM on the selected pass, and their <b>agreement</b>, from 0 (none) to 1 (identical maps).</p>` },
+  { title: "You're set", text: `<p>Scroll down for why this study exists, how the radar sees water and how the model was trained, then the tools and resources. Code and methods are on GitHub.</p><p>Press <b>?</b> at the bottom left to see this tour again.</p>` },
+];
+const tour = { i: 0, wasPlaying: false };
+function placeTour() {
+  const step = STEPS[tour.i], hole = $("tour-hole"), card = $("tour-card"), pad = 8, gap = 16;
+  let r = null;
+  if (step.rect) r = step.rect();
+  else if (step.target) { const el = document.querySelector(step.target); if (el) { const b = el.getBoundingClientRect(); r = { left: b.left - pad, top: b.top - pad, width: b.width + 2 * pad, height: b.height + 2 * pad }; } }
+  hole.classList.toggle("none", !r);
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  if (!r) { Object.assign(hole.style, { left: `${innerWidth / 2}px`, top: `${innerHeight / 2}px` }); card.style.left = `${(innerWidth - cw) / 2}px`; card.style.top = `${(innerHeight - ch) / 2}px`; return; }
+  Object.assign(hole.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  let left, top;
+  if (r.left - cw - gap > 12) { left = r.left - cw - gap; top = r.top; }                // left of the target (panel)
+  else if (r.left + r.width + cw + gap < innerWidth - 12) { left = r.left + r.width + gap; top = r.top; } // right of it (zoom buttons)
+  else { left = (innerWidth - cw) / 2; top = r.top + r.height + gap > innerHeight - ch - 12 ? r.top - ch - gap : r.top + r.height + gap; }
+  card.style.left = `${Math.max(12, Math.min(innerWidth - cw - 12, left))}px`;
+  card.style.top = `${Math.max(12, Math.min(innerHeight - ch - 12, top))}px`;
+}
+function showStep(i) {
+  tour.i = i;
+  const step = STEPS[i], el = step.target && !step.rect ? document.querySelector(step.target) : null;
+  $("tour-n").textContent = `${i + 1} / ${STEPS.length}`;
+  $("tour-title").textContent = step.title;
+  $("tour-text").innerHTML = step.text;
+  $("tour-pips").innerHTML = STEPS.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("");
+  $("tour-back").style.visibility = i ? "visible" : "hidden";
+  $("tour-next").textContent = i === STEPS.length - 1 ? "Start exploring" : i === 0 ? "Show me" : "Next";
+  if (el) el.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+  else if (i === 0 || i === 1) scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+  requestAnimationFrame(placeTour); setTimeout(placeTour, 420);
+}
+function openTour() { tour.wasPlaying = st.play; setPlay(false); $("tour").classList.add("on"); showStep(0); $("tour-next").focus(); }
+function closeTour() { $("tour").classList.remove("on"); try { localStorage.setItem("calais-tour-v1", "seen"); } catch (e) { /* private mode */ } if (tour.wasPlaying) setPlay(true); }
+$("tour-next").onclick = () => tour.i === STEPS.length - 1 ? closeTour() : showStep(tour.i + 1);
+$("tour-back").onclick = () => tour.i && showStep(tour.i - 1);
+$("tour-skip").onclick = closeTour;
+$("help").onclick = openTour;
+addEventListener("resize", () => $("tour").classList.contains("on") && placeTour());
+addEventListener("scroll", () => $("tour").classList.contains("on") && placeTour(), { passive: true });
+addEventListener("keydown", e => {
+  if (!$("tour").classList.contains("on")) return;
+  if (e.key === "Escape") closeTour();
+  if (e.key === "ArrowRight") $("tour-next").click();
+  if (e.key === "ArrowLeft") $("tour-back").click();
+});
+let seen = false; try { seen = localStorage.getItem("calais-tour-v1") === "seen"; } catch (e) { /* private mode */ }
+if (!seen) setTimeout(openTour, 900);
+</script>
+</body>
+</html>

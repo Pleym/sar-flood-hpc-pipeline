@@ -1,0 +1,5 @@
+# GPU environment (env-arm on ROMEO GH200 nodes), installed by suivi/gpu_env.sbatch.
+# Only numpy and torch are imported by modele.py, reseau_temporel.py and test_externe.py.
+--extra-index-url https://download.pytorch.org/whl/cu128
+numpy<2.1
+torch==2.7.1+cu128

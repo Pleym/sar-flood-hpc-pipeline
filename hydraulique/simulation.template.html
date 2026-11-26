@@ -1,0 +1,73 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>La plaine de Fréthun · Simulation hydraulique</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c191d;color:#eeeae0;font:16px Inter,system-ui,sans-serif}main{max-width:1380px;margin:auto;padding:clamp(16px,3vw,44px)}nav,.line,.tools,.scale,.stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap}nav{justify-content:space-between;font-size:14px;color:#a7b9b9}a{color:#8ee3d3}h1,h2{font-family:Georgia,serif;font-weight:400}h1{font-size:clamp(40px,5.6vw,78px);margin:14px 0 2px;letter-spacing:-.055em}h2{font-size:26px;margin:0 0 10px}p{line-height:1.5}header p{margin:4px 0 14px;color:#adc0bf}header{border-bottom:1px solid #375055}.tools{margin:13px 0;gap:18px}.tools label{display:flex;align-items:center;gap:6px}button,select{font:inherit;color:#e8f3ef;padding:6px 10px;border:1px solid #516c70;background:#1c3337;border-radius:5px}button{cursor:pointer}input{accent-color:#65dcce}input[type=range]{flex:1;min-width:90px}.mapwrap{position:relative;border:1px solid #365055;border-radius:8px;overflow:hidden;background:radial-gradient(ellipse at 50% 58%,#294145,#13252a 64%,#101d21)}.map{width:100%;height:clamp(310px,52vh,610px);display:block;touch-action:none;cursor:grab}.map:active{cursor:grabbing}.stamp,.north{position:absolute;top:17px;pointer-events:none;text-shadow:0 1px 3px #102126}.stamp{left:19px}.stamp strong,.stamp small{display:block}.stamp strong{font:24px Georgia,serif}.stamp small{color:#c0d1cb;margin-top:5px}.north{right:20px;font-size:14px}.pad{padding:12px 0}.line{justify-content:space-between}.scale{font-size:13px;gap:7px;margin-top:12px}.scale i{width:15px;height:4px}.stats{gap:30px;margin:14px 0}.stats strong{display:block;font-size:22px;font-weight:550;font-variant-numeric:tabular-nums}.stats small,.note{color:#b5c6c5}.note{font-size:14px;margin:5px 0}.plot{width:100%;height:110px}.card{border-top:1px solid #385156;padding:15px 0}.overview{width:min(100%,650px);display:block;margin-top:12px}.scale i{display:inline-block}aside{display:grid;grid-template-columns:1fr 1fr;gap:32px}summary{cursor:pointer}footer{border-top:1px solid #385156;margin-top:15px;padding:15px 0;font-size:14px}output{font-variant-numeric:tabular-nums}@media(max-width:760px){aside{grid-template-columns:1fr}.tools{gap:8px}header p{font-size:14px}.stats{gap:15px}.stamp strong{font-size:20px}.map{height:360px}}
+</style><main><nav><a href="../../suivi/resultats/atlas.html">← Atlas Sentinel-1</a><span>Calaisis · Simulation hydraulique</span></nav><header><div><h1>La plaine de Fréthun</h1><p>À partir de l’eau détectée le 7 novembre 2023, comment le relief redistribue-t-il un apport hypothétique ?</p></div></header>
+<div class="tools"><label>Apport <select id="q"><option value="0">0 m³/s</option><option value="1" selected>2 m³/s</option><option value="2">6 m³/s</option></select></label><label><input type="checkbox" id="seed">Contour initial U-Net</label><label><input type="checkbox" id="coupe">Coupe ouest–est</label><label>Relief <select id="relief"><option value="1">×1</option><option selected value="6">×6</option><option value="12">×12</option></select></label><button id="reset">Vue initiale</button></div>
+<div class="grid"><article><div class="mapwrap"><canvas class="map" id="carte" width="720" height="720" aria-label="Relief interactif, eau simulée et ligne de coupe. Glisser pour pivoter, cliquer pour examiner le terrain."></canvas><div class="stamp"><strong>Fréthun</strong><small>4,8 × 4,8 km · IGN RGE ALTI</small></div><div class="north">N <span id="fleche" style="display:inline-block">↑</span></div></div><div class="pad"><div class="line"><button id="jouer">Lecture</button><input id="temps" type="range" min="0" max="12" value="4" aria-label="Temps simulé"><output id="heure"></output></div><div class="scale">Eau simulée <i style="background:#2b999f"></i>1 cm <i style="background:#51d4c7"></i>10 cm <i style="background:#6af8e0"></i>40 cm et plus</div>
+<div class="stats"><div><small>Surface ≥ 1 cm</small><strong id="wet"></strong></div><div><small>Volume d’eau</small><strong id="vol"></strong></div><div><small>Volume ajouté</small><strong id="add"></strong></div></div><p class="note">Glisser pour pivoter · Molette pour zoomer · Cliquer sur le terrain pour lire la coupe.</p></div></article>
+<aside><div class="card"><h2>Coupe du terrain</h2><p id="point"></p><canvas class="plot" id="profil" width="640" height="140" aria-label="Profil du sol sur 4,8 km"></canvas><canvas class="plot" id="profondeur" width="640" height="140" aria-label="Hauteur d’eau simulée sur la même coupe"></canvas><p class="note">Même ligne de 4,8 km, deux échelles verticales. La ligne pointillée situe la cellule sélectionnée.</p></div>
+<div class="card"><details><summary>Situation dans le Calaisis</summary><img class="overview" id="sit" alt="Plan topographique de Calais, rectangle du domaine simulé"><div class="scale" style="margin-top:9px">Altitude <i style="background:#bfcebc"></i>0 m <i style="background:#e8e6c7"></i>5 m <i style="background:#d8b586"></i>20 m <i style="background:#9a7661"></i>80 m</div><p class="note">Nord en haut. Le rectangle délimite le calcul.  L’ombrage accentue visuellement les pentes.</p></details></div></aside></div>
+<footer><details><summary>Hypothèses, calcul et données</summary><p>Le U-Net indique une emprise. Le simulateur suppose 5 cm d’eau sur la fraction détectée dans chaque maille. L’apport est réparti selon cette même fraction pendant 90 minutes. Le volume circule ensuite selon les différences de niveau de surface et le frottement de Manning (0,05). Domaine fermé de 4,8 km de côté. Pluie, pompes, buses, infiltration, marée et débits observés ne sont pas représentés. L’horloge indique le temps du scénario. L’animation ne reconstitue pas les heures suivant le passage satellite.</p><p>Relief IGN RGE ALTI, repères communaux API Découpage administratif. Calcul local-inertiel en C++ sur ROMEO. <a href="https://research-information.bris.ac.uk/en/publications/a-simple-inertial-formulation-of-the-shallow-water-equations-for-/">Méthode de Bates et al.</a> · <a href="simulation.json">Paramètres et bilans</a> · <a id="geotiff" href="hauteur_q2.tif">GeoTIFF du scénario</a></p></details></footer></main>
+<script id="donnees" type="application/json">__DONNEES__</script><script>
+const data=JSON.parse(document.querySelector('#donnees').textContent),m=data.meta,n=m.taille;
+const el=id=>document.getElementById(id),bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+const z=new Int16Array(bytes(data.z).buffer),seed=bytes(data.seed);
+const frames=data.frames.map(run=>run.map(s=>{const v=new Uint16Array(bytes(s).buffer),out=new Uint16Array(n*n);for(let i=0;i<v.length;i+=2)out[v[i]]=v[i+1];return out}));
+__RELIEF__
+const map=el('carte'),ctx=map.getContext('2d'),scene=sceneRelief(map,z,n);
+let cx=n>>1,cy=n>>1,timer;
+function fmt(v,d=0){return v.toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d})}
+function plot(id,values,unit,ink,fill,zero){
+ const can=el(id),g=can.getContext('2d'),W=can.width,H=can.height,L=55,R=W-13,T=22,B=H-23;
+ const lo=zero?0:Math.floor(Math.min(...values)),hi=Math.max(lo+1,Math.ceil(Math.max(...values)));
+ const xp=i=>L+(R-L)*i/(n-1),yp=v=>B-(B-T)*(v-lo)/(hi-lo);
+ g.clearRect(0,0,W,H);g.font='15px system-ui';g.fillStyle='#c6d7d3';g.fillText(unit,0,15);
+ for(const v of [lo,(lo+hi)/2,hi]){g.strokeStyle='#354b4d';g.beginPath();g.moveTo(L,yp(v));g.lineTo(R,yp(v));g.stroke();g.fillText(fmt(v,1),0,yp(v)+4)}
+ g.beginPath();g.moveTo(L,B);values.forEach((v,i)=>g.lineTo(xp(i),yp(v)));g.lineTo(R,B);g.closePath();g.fillStyle=fill;g.fill();
+ g.beginPath();values.forEach((v,i)=>i?g.lineTo(xp(i),yp(v)):g.moveTo(xp(i),yp(v)));g.strokeStyle=ink;g.lineWidth=2;g.stroke();
+ g.strokeStyle='#e6ba89';g.setLineDash([4,4]);g.beginPath();g.moveTo(xp(cx),T);g.lineTo(xp(cx),B);g.stroke();g.setLineDash([]);g.fillStyle='#c6d7d3';g.fillText('Ouest',L,H-2);g.fillText('Est',R-22,H-2);
+}
+function draw(){
+ const rect=map.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5);
+ const w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);
+ if(w<1||h<1)return;
+ if(map.width!==w||map.height!==h){map.width=w;map.height=h}
+ const scenario=+el('q').value,frame=+el('temps').value,water=frames[scenario][frame],b=m.bilans[scenario][frame];
+ scene.render(water,seed,el('seed').checked);
+ const project=(x,y)=>scene.project(x+.5,y+.5,z[y*n+x]/100);
+ if(el('coupe').checked){
+   ctx.beginPath();for(let x=0;x<n;x++){const p=project(x,cy);if(x)ctx.lineTo(...p);else ctx.moveTo(...p)}
+   ctx.lineWidth=1.5*dpr;ctx.strokeStyle='#efc88f';ctx.setLineDash([5*dpr,4*dpr]);ctx.stroke();ctx.setLineDash([]);
+   const p=project(cx,cy);ctx.beginPath();ctx.arc(...p,4*dpr,0,Math.PI*2);ctx.fillStyle='#ffe8bd';ctx.fill();
+ }
+ ctx.font=Math.round(13*dpr)+'px system-ui';ctx.lineWidth=3*dpr;ctx.strokeStyle='#182b2b';ctx.fillStyle='#f1f1dc';
+ for(const l of m.communes){const x=Math.floor(l.x-m.x),y=Math.floor(l.y-m.y);if(x<0||y<0||x>=n||y>=n)continue;
+   const [a,b]=project(x,y);ctx.beginPath();ctx.arc(a,b,2*dpr,0,Math.PI*2);ctx.fill();ctx.strokeText(l.nom,a+5*dpr,b-4*dpr);ctx.fillText(l.nom,a+5*dpr,b-4*dpr)}
+ el('fleche').style.transform='rotate('+Math.atan2(Math.sin(scene.angle),Math.cos(scene.angle)*Math.sin(scene.pitch))+'rad)';
+ el('heure').textContent=Math.floor(frame/4)+' h '+String(frame%4*15).padStart(2,'0');
+ el('wet').textContent=fmt(b.surface_ha,2)+' ha';el('vol').textContent=fmt(b.volume_m3)+' m³';el('add').textContent=fmt(b.apport_m3)+' m³';
+ el('geotiff').href='hauteur_q'+[0,2,6][scenario]+'.tif';
+ const i=cy*n+cx;el('point').textContent='Sol '+fmt(z[i]/100,2)+' m · Eau '+fmt(water[i]/10,1)+' cm · U-Net '+fmt(seed[i]*25)+' % de la maille initiale.';
+ plot('profil',Array.from(z.slice(cy*n,(cy+1)*n),v=>v/100),'Sol (m)','#b5cead','#3c5047',false);
+ plot('profondeur',Array.from(water.slice(cy*n,(cy+1)*n),v=>v/10),'Eau (cm)','#67e9d4','#235654',true)
+}
+let pointer=null,raf;
+function refresh(){cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}
+map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);pointer={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false}};
+map.onpointermove=e=>{if(!pointer)return;
+ if(Math.hypot(e.clientX-pointer.startX,e.clientY-pointer.startY)>4)pointer.moved=true;
+ if(pointer.moved){scene.orbit(e.clientX-pointer.x,e.clientY-pointer.y);refresh()}
+ pointer.x=e.clientX;pointer.y=e.clientY
+};
+map.onpointerup=e=>{if(pointer&&!pointer.moved){const r=map.getBoundingClientRect();const i=scene.pick((e.clientX-r.left)*map.width/r.width,(e.clientY-r.top)*map.height/r.height);
+ if(i>=0){cx=i%n;cy=Math.floor(i/n);el('coupe').checked=true;refresh()}}pointer=null};
+map.onpointercancel=()=>pointer=null;
+map.addEventListener('wheel',e=>{e.preventDefault();scene.dolly(e.deltaY);refresh()},{passive:false});
+el('reset').onclick=()=>{scene.reset();el('relief').value='6';scene.relief(6);refresh()};
+el('relief').oninput=()=>{scene.relief(+el('relief').value);refresh()};
+for(const id of ['q','temps','seed','coupe'])el(id).oninput=refresh;
+window.addEventListener('resize',refresh);
+function stop(){clearInterval(timer);timer=null;el('jouer').textContent='Lecture'}
+el('jouer').onclick=()=>{if(timer){stop();return}if(+el('temps').value===12)el('temps').value=0;draw();el('jouer').textContent='Pause';timer=setInterval(()=>{el('temps').value=+el('temps').value+1;draw();if(+el('temps').value===12)stop()},700)};
+el('sit').src=data.vue;refresh();
+</script></html>

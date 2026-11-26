@@ -1,0 +1,22 @@
+# CPU environment (.venv / ml-cpu on ROMEO x64 nodes, and local report generation).
+# Pinned versions are the ones recorded in suivi/README.md; the others are unpinned.
+# ponytail: freeze the full set with `pip freeze > requirements.lock` on ROMEO before a release.
+rasterio==1.5.2
+dask==2026.11.0
+distributed==2026.11.0
+scikit-learn==1.9.1
+pyshp==2.3.1
+numpy
+scipy
+joblib
+shapely
+pyproj
+affine
+pystac-client
+requests
+urllib3
+openeo
+python-dotenv
+Pillow
+contourpy
+pytest

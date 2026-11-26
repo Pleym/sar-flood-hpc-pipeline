@@ -1,0 +1,31 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contrôle géospatial · Calaisis</title>
+<style>
+*{box-sizing:border-box}body{background:#102025;color:#eef2eb;font:16px Inter,system-ui,sans-serif;margin:0}main{max-width:1180px;margin:auto;padding:clamp(18px,4vw,56px)}a{color:#8de0cd}header{border-bottom:1px solid #42585a}h1,h2{font:normal clamp(34px,5vw,66px) Georgia,serif;letter-spacing:-.035em}h2{font-size:32px;margin:32px 0 10px}p{line-height:1.55;color:#c4d5d0}img{width:100%;margin-top:12px}select{border-radius:4px;padding:7px;color:#e4eeea;background:#21393c;font:inherit}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #345055;padding:9px 7px}td:first-child,th:first-child{text-align:left}th{font-size:13px;color:#acc6be}.scroll{overflow:auto}.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.controls label{display:flex;align-items:center;gap:6px}footer{margin-top:28px;line-height:1.8}small{color:#bdd0cb}</style>
+<main><header><a href="../atlas.html">← Atlas de crue</a><h1>Où les détecteurs divergent-ils ?</h1></header>
+<h2>Contrôle optique du 18 janvier 2024</h2>
+<p>Les arbres détectent 2 937,63 ha et le U-Net 0,84 ha. Leur intersection représente 0,54 ha. Sur les <b>2 937,09 ha propres aux arbres</b>, Sentinel-2 classe 36,70 ha en eau (1,25 %), 63,83 ha en neige ou glace, 2 830,58 ha en végétation ou sol non végétalisé, et 5,98 ha restent inexploitables.</p>
+<a href="comparaison_18janvier.png"><img src="comparaison_18janvier.png" alt="Cartes de même emprise montrant les désaccords radar et les classes optiques du 18 janvier"></a>
+<p>La classification optique est automatique et inclut l’eau permanente. Les acquisitions sont espacées de 5 h 04. L’eau sous couvert végétal peut échapper au capteur optique. Ce contrôle met en doute l’interprétation du pic radar comme étendue de crue. Il ne désigne pas la cause du signal et ne constitue pas une mesure d’exactitude du U-Net.</p>
+<h2>Surfaces par commune</h2>
+<div class="controls"><label>Passage <select id="dates"></select></label><label>Classement <select id="tri"><option value="surface">Désaccord en hectares</option><option value="part">Part du secteur en désaccord</option></select></label></div>
+<p id="total"></p><div class="scroll"><table><thead><tr><th>Commune</th><th>Secteur valide (ha)</th><th>Deux modèles (ha)</th><th>Arbres seuls (ha)</th><th>U-Net seul (ha)</th><th>Désaccord / secteur</th></tr></thead><tbody id="corps"></tbody></table></div>
+<p>Seule la portion de chaque commune située dans la grille et valide pour les deux cartes est comptée. La dernière ligne conserve les pixels hors contours communaux. Les cartes proviennent des modèles ajustés sur l’ensemble du 7 novembre. L’accord entre deux modèles partageant des entrées radar ne mesure pas une probabilité d’inondation.</p>
+<footer><a href="communes.csv">Série complète CSV</a> · <a href="communes_18janvier.geojson">Communes du 18 janvier pour le SIG</a> · <a href="comparaison_radar.tif">GeoTIFF radar</a> · <a href="classes_sentinel2.tif">GeoTIFF optique</a> · <a href="sources.json">Provenance</a></footer></main>
+<script type="application/json" id="table">__TABLE__</script><script>
+const data=JSON.parse(document.querySelector('#table').textContent),el=id=>document.getElementById(id),dates=el('dates'),tri=el('tri');
+const fmt=n=>Number(n).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+for(const date of Object.keys(data).sort())dates.add(new Option(date,date));dates.value='2024-01-18';
+function dessiner(){
+ const lignes=data[dates.value],total=lignes.find(r=>r.code==='TOTAL'),hors=lignes.find(r=>r.code==='HORS');
+ const delta=r=>+r.arbres_seuls_ha + +r.reseau_seul_ha;
+ const part=r=>+r.valides_ha>0?delta(r)/r.valides_ha:0;
+ const valeur=tri.value==='part'?part:delta;
+ el('total').textContent=fmt(total.valides_ha)+' ha comparés · '+fmt(total.deux_ha)+' ha détectés par les deux modèles · '+fmt(delta(total))+' ha de désaccord.';
+ const corps=el('corps');corps.replaceChildren();
+ for(const r of [...lignes.filter(v=>v!==total&&v!==hors&&+v.valides_ha>0).sort((a,b)=>valeur(b)-valeur(a)),hors]){
+  const tr=corps.insertRow();
+  for(const v of [r.nom,fmt(r.valides_ha),fmt(r.deux_ha),fmt(r.arbres_seuls_ha),fmt(r.reseau_seul_ha),fmt(part(r)*100)+' %'])tr.insertCell().textContent=v;
+ }
+}
+dates.oninput=tri.oninput=dessiner;dessiner();
+</script></html>
